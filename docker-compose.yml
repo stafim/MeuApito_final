@@ -1,0 +1,132 @@
+version: '3.8'
+
+# ─── COMO ATUALIZAR O SERVIDOR ────────────────────────────────────────────────
+# Primeiro acesso:  cp .env.example .env && docker compose up --build -d
+# Atualizar código: docker compose up --build -d
+#   • Os volumes nomeados abaixo preservam DB e uploads entre atualizações.
+#   • O serviço `migrate` roda db:push automaticamente para sincronizar schema.
+# Backup rápido:    docker run --rm -v meuapito_postgres_data:/data \
+#                     -v $(pwd)/backup:/backup alpine \
+#                     tar czf /backup/db_$(date +%Y%m%d).tar.gz /data
+# ──────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── Banco de dados ──────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: meuapito-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-meuapito}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-meuapito123}
+      POSTGRES_DB: ${POSTGRES_DB:-meuapito}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-meuapito} -d ${POSTGRES_DB:-meuapito}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── Migrações (roda a cada deploy, idempotente) ─────────────────────────────
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: meuapito-app:latest
+    container_name: meuapito-migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meuapito}:${POSTGRES_PASSWORD:-meuapito123}@db:5432/${POSTGRES_DB:-meuapito}
+    command: npm run db:push
+    restart: "no"
+
+  # ── Seed do admin (só cria se não existir, idempotente) ─────────────────────
+  seed-admin:
+    image: meuapito-app:latest
+    container_name: meuapito-seed-admin
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meuapito}:${POSTGRES_PASSWORD:-meuapito123}@db:5432/${POSTGRES_DB:-meuapito}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@meuapito.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-changeme123}
+      ADMIN_FIRST_NAME: ${ADMIN_FIRST_NAME:-Admin}
+      ADMIN_LAST_NAME: ${ADMIN_LAST_NAME:-Sistema}
+    command: npx tsx scripts/seed-admin.ts
+    restart: "no"
+
+  # ── Aplicação principal ─────────────────────────────────────────────────────
+  app:
+    image: meuapito-app:latest
+    container_name: meuapito-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      seed-admin:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meuapito}:${POSTGRES_PASSWORD:-meuapito123}@db:5432/${POSTGRES_DB:-meuapito}
+      SESSION_SECRET: ${SESSION_SECRET:-meuapito-session-secret-change-in-production}
+      VIDEO_UPLOAD_TOKEN: ${VIDEO_UPLOAD_TOKEN:-replay-arena-upload-token-2024}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      VITE_STRIPE_PUBLIC_KEY: ${VITE_STRIPE_PUBLIC_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    volumes:
+      # Vídeos e thumbnails de replays
+      - uploads_videos:/app/uploads/videos
+      - uploads_thumbnails:/app/uploads/thumbnails
+      # Highlights gerados pelo app
+      - uploads_highlights:/app/uploads/highlights
+      - uploads_highlight_thumbnails:/app/uploads/highlight_thumbnails
+      # Vídeos editados
+      - uploads_edited:/app/uploads/edited
+      # Imagens de quadras e anúncios
+      - uploads_courts:/app/uploads/courts
+      - uploads_ads:/app/uploads/ads
+    ports:
+      - "5000:5000"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5000/api/health 2>/dev/null || wget -qO- http://localhost:5000/ 2>/dev/null | grep -q '.' && exit 0 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+# ─── VOLUMES NOMEADOS ─────────────────────────────────────────────────────────
+# Todos os volumes abaixo são persistidos no host do Docker e sobrevivem a
+# `docker compose up --build`. Para listar: docker volume ls | grep meuapito
+# Para inspecionar: docker volume inspect meuapito_uploads_videos
+# ─────────────────────────────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+    name: meuapito_postgres_data
+  uploads_videos:
+    name: meuapito_uploads_videos
+  uploads_thumbnails:
+    name: meuapito_uploads_thumbnails
+  uploads_highlights:
+    name: meuapito_uploads_highlights
+  uploads_highlight_thumbnails:
+    name: meuapito_uploads_highlight_thumbnails
+  uploads_edited:
+    name: meuapito_uploads_edited
+  uploads_courts:
+    name: meuapito_uploads_courts
+  uploads_ads:
+    name: meuapito_uploads_ads

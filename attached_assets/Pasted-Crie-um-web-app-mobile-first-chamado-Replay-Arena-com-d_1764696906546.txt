@@ -1,0 +1,150 @@
+Crie um web app mobile-first chamado Replay Arena, com design moderno, minimalista e fluido. O app deve permitir que usuários visualizem replays de jogos gravados por câmeras instaladas em quadras esportivas.
+
+FUNCIONALIDADES PRINCIPAIS
+1. Autenticação
+
+Tela de login com email + senha.
+
+Opção de criar conta.
+
+Opção de login com Google.
+
+Sessão usando JWT.
+
+2. Home – Lista de Quadras
+
+Exibir lista de quadras onde há câmeras instaladas.
+
+Cada quadra deve exibir:
+
+Nome
+
+Localização (opcional)
+
+Thumbnail da quadra
+
+Ao clicar em uma quadra → navegar para tela de replays dessa quadra.
+
+3. Tela de Replays da Quadra
+
+Exibir replays organizados por data e horário.
+
+Filtros:
+
+Hoje
+
+Ontem
+
+Esta Semana
+
+Selecionar Data
+
+Cada replay deve exibir:
+
+Thumbnail
+
+Horário do replay (início e fim)
+
+Botão “Assistir Replay”
+
+4. Player do Replay
+
+Player de vídeo com controles básicos (play/pause, barra de progresso, fullscreen).
+
+Exibir informações do replay: quadra, data, início e fim.
+
+Botão “Salvar no Meu Perfil” (favoritar o replay).
+
+Botão “Compartilhar” (opcional).
+
+5. Meu Perfil
+
+Exibir dados do usuário (nome, e-mail, foto).
+
+Listar replays salvos pelo usuário.
+
+Cada replay salvo leva ao player novamente.
+
+ESTRUTURA DE DADOS / BANCO
+
+Use tabelas com esta estrutura:
+
+users
+
+id
+
+nome
+
+email
+
+senha_hash
+
+foto_perfil
+
+courts
+
+id
+
+name
+
+location
+
+camera_id
+
+replays
+
+id
+
+court_id
+
+start_time
+
+end_time
+
+video_url
+
+thumbnail_url
+
+saved_replays
+
+id
+
+user_id
+
+replay_id
+
+TECNOLOGIA E ARQUITETURA SUGERIDA
+
+Frontend: React/Next.js (PWA), TailwindCSS.
+
+Backend: Node.js (Express ou NestJS).
+
+Banco: PostgreSQL.
+
+Armazenamento de vídeos: bucket de armazenamento (qualquer provedor).
+
+ESTILO VISUAL
+
+Layout mobile-first.
+
+Cores neutras + destaque em azul ou lilás.
+
+Ícones modernos (Heroicons).
+
+Cards arredondados e limpos.
+
+Navegação por bottom bar (Home, Quadras, Perfil).
+
+OBJETIVO FINAL
+
+Gerar um web app funcional onde o usuário pode:
+
+Logar
+
+Escolher quadra
+
+Ver replays organizados por horário
+
+Assistir no player
+
+Salvar replays no perfil

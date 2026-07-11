@@ -1,0 +1,17 @@
+node_modules
+dist
+.git
+.cache
+.local
+.upm
+.config
+.agents
+uploads
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+README.md
+replit.md
+.replit

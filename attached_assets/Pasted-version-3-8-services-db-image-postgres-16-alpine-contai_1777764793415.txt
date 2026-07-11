@@ -1,0 +1,80 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: meuapito-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-meuapito}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-meuapito123}
+      POSTGRES_DB: ${POSTGRES_DB:-meuapito}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-meuapito} -d ${POSTGRES_DB:-meuapito}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meuapito-migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meuapito}:${POSTGRES_PASSWORD:-meuapito123}@db:5432/${POSTGRES_DB:-meuapito}
+    command: npm run db:push
+    restart: "no"
+
+  seed-admin:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meuapito-seed-admin
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meuapito}:${POSTGRES_PASSWORD:-meuapito123}@db:5432/${POSTGRES_DB:-meuapito}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-stafim2@gmail.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Tq62md88**}
+      ADMIN_FIRST_NAME: ${ADMIN_FIRST_NAME:-Admin}
+      ADMIN_LAST_NAME: ${ADMIN_LAST_NAME:-Sistema}
+    command: npx tsx scripts/seed-admin.ts
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: meuapito-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      seed-admin:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-meuapito}:${POSTGRES_PASSWORD:-meuapito123}@db:5432/${POSTGRES_DB:-meuapito}
+      SESSION_SECRET: ${SESSION_SECRET:-meuapito-session-secret-change-in-production}
+      VIDEO_UPLOAD_TOKEN: ${VIDEO_UPLOAD_TOKEN:-replay-arena-upload-token-2024}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      VITE_STRIPE_PUBLIC_KEY: ${VITE_STRIPE_PUBLIC_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+    ports:
+      - "5000:5000"
+
+volumes:
+  postgres_data:
